@@ -1,0 +1,9 @@
+[alias]
+    st = status -sb
+    co = checkout
+    br = branch -vv
+    ci = commit
+    cm = commit -m
+    lg = log --oneline --graph --decorate --all
+    last = log -1 --stat
+    unstage = reset HEAD --
