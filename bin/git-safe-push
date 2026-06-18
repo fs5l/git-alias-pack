@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    printf 'usage: git-safe-push [--check] [--force|--force-with-lease] <remote> <refspec>...\n' >&2
+}
+
+die() {
+    printf 'git-safe-push: %s\n' "$*" >&2
+    exit 1
+}
+
+check_only=0
+plain_force=0
+lease_force=0
+args=()
+
+while (($# > 0)); do
+    case "$1" in
+        --check)
+            check_only=1
+            shift
+            ;;
+        -f|--force)
+            plain_force=1
+            args+=("$1")
+            shift
+            ;;
+        --force-with-lease|--force-with-lease=*)
+            lease_force=1
+            args+=("$1")
+            shift
+            ;;
+        --)
+            shift
+            while (($# > 0)); do
+                args+=("$1")
+                shift
+            done
+            break
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            args+=("$1")
+            shift
+            ;;
+    esac
+done
+
+protected_csv=${GIT_SAFE_PUSH_PROTECTED:-main,master,trunk,release}
+IFS=, read -r -a protected <<< "$protected_csv"
+
+positionals=()
+for arg in "${args[@]}"; do
+    case "$arg" in
+        -*) ;;
+        *) positionals+=("$arg") ;;
+    esac
+done
+
+targets=()
+if ((${#positionals[@]} >= 2)); then
+    for refspec in "${positionals[@]:1}"; do
+        target=${refspec##*:}
+        if [[ "$target" == "$refspec" ]]; then
+            target=${refspec#refs/heads/}
+        fi
+        target=${target#refs/heads/}
+        if [[ -n "$target" ]]; then
+            targets+=("$target")
+        fi
+    done
+fi
+
+if ((${#targets[@]} == 0)); then
+    current=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+    if [[ -n "$current" ]]; then
+        targets+=("$current")
+    fi
+fi
+
+is_protected() {
+    local branch=$1
+    local item
+    for item in "${protected[@]}"; do
+        if [[ "$branch" == "$item" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+if (( plain_force == 1 )) && [[ ${GIT_SAFE_PUSH_ALLOW_FORCE:-0} != 1 ]]; then
+    if ((${#targets[@]} == 0)); then
+        die "cannot determine destination branch for plain force push"
+    fi
+    for target in "${targets[@]}"; do
+        if is_protected "$target"; then
+            die "refusing plain force push to protected branch '$target'"
+        fi
+    done
+fi
+
+if (( check_only == 1 )); then
+    if (( plain_force == 1 )); then
+        printf 'plain force allowed\n'
+    elif (( lease_force == 1 )); then
+        printf 'lease force allowed\n'
+    else
+        printf 'normal push allowed\n'
+    fi
+    exit 0
+fi
+
+exec git push "${args[@]}"
