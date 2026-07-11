@@ -4,6 +4,11 @@
     br = branch -vv
     ci = commit
     cm = commit -m
+    ca = commit --amend --no-edit
     lg = log --oneline --graph --decorate --all
     last = log -1 --stat
     unstage = reset HEAD --
+    undo = reset --soft HEAD^
+    aliases = config --get-regexp ^alias
+    pushf = !"$(git rev-parse --show-toplevel)/bin/git-safe-push" --force-with-lease
+    pushforce = !"$(git rev-parse --show-toplevel)/bin/git-safe-push" --force
